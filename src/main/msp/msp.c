@@ -119,6 +119,9 @@
 #include "msp/msp_serial.h"
 
 #include "osd/osd.h"
+#if ENABLE_OSD_SKY_RINGS
+#include "osd/sky_rings/modules/sky_msp_ble.h"
+#endif
 #include "osd/osd_elements.h"
 #include "osd/osd_warnings.h"
 
@@ -5071,6 +5074,25 @@ RAM_CODE mspResult_e mspFcProcessCommand(mspDescriptor_t srcDesc, mspPacket_t *c
     const int16_t cmdMSP = cmd->cmd;
     // initialize reply by default
     reply->cmd = cmd->cmd;
+
+#if ENABLE_OSD_SKY_RINGS
+    if (cmdMSP >= 240 && cmdMSP <= 246) {
+        uint16_t skyOutLen = 0;
+        const bool skyOk = skyMspHandleCommand((uint8_t)cmdMSP,
+                                               sbufPtr(src), (uint16_t)sbufBytesRemaining(src),
+                                               sbufPtr(dst), (uint16_t)sbufBytesRemaining(dst),
+                                               &skyOutLen);
+        sbufAdvance(src, sbufBytesRemaining(src));
+        if (skyOk) {
+            sbufAdvance(dst, skyOutLen);
+            ret = MSP_RESULT_ACK;
+        } else {
+            ret = MSP_RESULT_ERROR;
+        }
+        reply->result = ret;
+        return ret;
+    }
+#endif
 
     if (mspCommonProcessOutCommand(srcDesc, cmdMSP, dst, mspPostProcessFn)) {
         ret = MSP_RESULT_ACK;

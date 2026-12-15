@@ -83,6 +83,9 @@
 #include "io/serial.h"
 
 #include "osd/osd.h"
+#if ENABLE_OSD_SKY_RINGS
+#include "osd/sky_rings/osd_sky_rings.h"
+#endif
 #include "osd/osd_elements.h"
 #include "osd/osd_warnings.h"
 
@@ -565,6 +568,9 @@ static void osdCompleteInitialization(void)
 
     osdElementsInit(backgroundLayerSupported);
     osdAnalyzeActiveElements();
+#if ENABLE_OSD_SKY_RINGS
+    osdSkyRingsInit(NULL);
+#endif
 
     osdIsReady = true;
 }
@@ -826,7 +832,11 @@ static void osdDisplayStatisticLabel(uint8_t x, uint8_t y, const char * text, co
  */
 static bool isSomeStatEnabled(void)
 {
+#if ENABLE_OSD_SKY_RINGS
+    return (osdConfig()->enabled_stats != 0) || osdSkyRingsIsUiVisible();
+#else
     return (osdConfig()->enabled_stats != 0);
+#endif
 }
 
 // *** IMPORTANT ***
@@ -1103,6 +1113,9 @@ typedef struct osdStatsRenderingState_s {
     uint8_t row;
     uint8_t index;
     uint8_t rowCount;
+#if ENABLE_OSD_SKY_RINGS
+    bool courseTimeRendered;
+#endif
 } osdStatsRenderingState_t;
 
 static osdStatsRenderingState_t osdStatsRenderingState;
@@ -1117,6 +1130,9 @@ static void osdRenderStatsBegin(void)
 {
     osdStatsRenderingState.row = 0;
     osdStatsRenderingState.index = 0;
+#if ENABLE_OSD_SKY_RINGS
+    osdStatsRenderingState.courseTimeRendered = false;
+#endif
 }
 
 // call repeatedly until it returns true which indicates that all stats have been rendered.
@@ -1148,6 +1164,20 @@ static bool osdRenderStatsContinue(void)
     bool renderedStat = false;
 
     while (osdStatsRenderingState.index < OSD_STAT_COUNT) {
+#if ENABLE_OSD_SKY_RINGS
+        if (osdStatsRenderingState.index == 3 && !osdStatsRenderingState.courseTimeRendered) {
+            osdStatsRenderingState.courseTimeRendered = true;
+            if (osdSkyRingsIsUiVisible()) {
+                char courseBuff[OSD_ELEMENT_BUFFER_LENGTH];
+                osdSkyRingsFormatCourseTimeStat(courseBuff, sizeof(courseBuff));
+                osdDisplayStatisticLabel(midCol, osdStatsRenderingState.row, "COURSE TIME", courseBuff);
+                osdStatsRenderingState.row++;
+                renderedStat = true;
+                break;
+            }
+        }
+#endif
+
         int index = osdStatsRenderingState.index;
 
         // prepare for the next call to the method
@@ -1265,6 +1295,16 @@ STATIC_UNIT_TESTED bool osdProcessStats1(timeUs_t currentTimeUs)
     static timeUs_t osdAuxRefreshTimeUs = 0;
 
     bool refreshStatsRequired = false;
+
+#if ENABLE_OSD_SKY_RINGS
+    if ((armState != ARMING_FLAG(ARMED)) || resumeRefreshAt || osdStatsVisible || IS_RC_MODE_ACTIVE(BOXOSD)
+#ifdef USE_CMS
+        || displayIsGrabbed(osdDisplayPort)
+#endif
+    ) {
+        osdSkyRingsStepState(currentTimeUs);
+    }
+#endif
 
     // detect arm/disarm
     if (armState != ARMING_FLAG(ARMED)) {
@@ -1640,6 +1680,15 @@ void osdUpdate(timeUs_t currentTimeUs)
 #endif // USE_SPEC_PREARM_SCREEN
 
     case OSD_STATE_COMMIT:
+#if ENABLE_OSD_SKY_RINGS
+        if (!resumeRefreshAt && !osdStatsVisible && !IS_RC_MODE_ACTIVE(BOXOSD)
+#ifdef USE_CMS
+            && !displayIsGrabbed(osdDisplayPort)
+#endif
+        ) {
+            osdSkyRingsUpdate(osdDisplayPort, currentTimeUs);
+        }
+#endif
         displayCommitTransaction(osdDisplayPort);
 
         if (resumeRefreshAt) {

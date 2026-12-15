@@ -1027,6 +1027,15 @@ extern struct linker_symbol __fontdata_end;
 #define USE_OSD_NAV_MAP
 #endif
 
+// Sky Rings 3D AR FPV Racing OSD Engine (53x20 HD MSP DisplayPort + MSP 240..246)
+#if !defined(ENABLE_OSD_SKY_RINGS)
+#if defined(USE_OSD) && defined(USE_GPS)
+#define ENABLE_OSD_SKY_RINGS 1
+#else
+#define ENABLE_OSD_SKY_RINGS 0
+#endif
+#endif
+
 #if defined(USE_POSITION_HOLD) && !(defined(USE_GPS) || defined(USE_OPTICALFLOW))
 #error "USE_POSITION_HOLD requires USE_GPS and/or USE_OPTICALFLOW to be defined"
 #endif

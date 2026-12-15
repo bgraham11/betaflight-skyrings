@@ -1657,8 +1657,17 @@ void gpsUpdate(timeUs_t currentTimeUs)
     static bool hasBeeped = false;
     if (!ARMING_FLAG(ARMED)) {
         if (!gpsConfig()->gps_set_home_point_once) {
+#if ENABLE_OSD_SKY_RINGS
+            if (STATE(GPS_FIX) && gpsSol.numSat >= GPS_MIN_SAT_COUNT) {
+                GPS_home_llh = gpsSol.llh;
+                GPS_calc_longitude_scaling(gpsSol.llh.lat);
+                ENABLE_STATE(GPS_FIX_HOME);
+                GPS_calculateDistanceAndDirectionToHome();
+            }
+#else
         // clear the home fix icon between arms if the user configuration is to reset home point between arms
             DISABLE_STATE(GPS_FIX_HOME);
+#endif
         }
         // while disarmed, beep when requirements for a home fix are met
         // ?? should we also beep if home fix requirements first appear after arming?
@@ -3062,7 +3071,7 @@ void GPS_distance_cm_bearing(const gpsLocation_t *from, const gpsLocation_t *to,
     }
 }
 
-static void GPS_calculateDistanceAndDirectionToHome(void)
+void GPS_calculateDistanceAndDirectionToHome(void)
 {
     if (STATE(GPS_FIX_HOME)) {
         uint32_t dist;
@@ -3109,6 +3118,11 @@ void onGpsNewData(void)
     gpsDataIntervalSeconds = gpsSol.navIntervalMs * 0.001f; // range for navIntervalMs is constrained to 50 - 2500
     gpsDataFrequencyHz = 1.0f / gpsDataIntervalSeconds;
 
+#if ENABLE_OSD_SKY_RINGS
+    if (!STATE(GPS_FIX_HOME)) {
+        GPS_reset_home_position();
+    }
+#endif
     GPS_calculateDistanceAndDirectionToHome();
     if (ARMING_FLAG(ARMED)) {
         GPS_calculateDistanceFlown(false);

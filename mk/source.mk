@@ -286,6 +286,16 @@ COMMON_SRC = \
             osd/osd_elements.c \
             osd/osd_nav_map.c \
             osd/osd_warnings.c \
+            osd/sky_rings/osd_sky_rings.c \
+            osd/sky_rings/modules/sky_math3d.c \
+            osd/sky_rings/modules/sky_pose_filter.c \
+            osd/sky_rings/modules/sky_canvas.c \
+            osd/sky_rings/modules/sky_course.c \
+            osd/sky_rings/modules/sky_session.c \
+            osd/sky_rings/modules/sky_msp_ble.c \
+            osd/sky_rings/modules/sky_mod_gates.c \
+            osd/sky_rings/modules/sky_mod_rtb.c \
+            osd/sky_rings/modules/sky_mod_hud_banner.c \
             sensors/barometer.c \
             sensors/pitot.c \
             drivers/pitot/pitot_ms4525.c \
@@ -572,6 +582,16 @@ SIZE_OPTIMISED_SRC += \
             osd/osd_elements.c \
             osd/osd_nav_map.c \
             osd/osd_warnings.c \
+            osd/sky_rings/osd_sky_rings.c \
+            osd/sky_rings/modules/sky_math3d.c \
+            osd/sky_rings/modules/sky_pose_filter.c \
+            osd/sky_rings/modules/sky_canvas.c \
+            osd/sky_rings/modules/sky_course.c \
+            osd/sky_rings/modules/sky_session.c \
+            osd/sky_rings/modules/sky_msp_ble.c \
+            osd/sky_rings/modules/sky_mod_gates.c \
+            osd/sky_rings/modules/sky_mod_rtb.c \
+            osd/sky_rings/modules/sky_mod_hud_banner.c \
             rx/rx_bind.c \
             io/vtx_msp.c \
             cms/cms_menu_vtx_msp.c

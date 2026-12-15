@@ -174,6 +174,9 @@
 #include "osd/osd_custom_text.h"
 #endif
 #include "osd/osd_elements.h"
+#if ENABLE_OSD_SKY_RINGS
+#include "osd/sky_rings/osd_sky_rings.h"
+#endif
 #ifdef USE_OSD_NAV_MAP
 #include "osd/osd_nav_map.h"
 #endif
@@ -1260,8 +1263,63 @@ static void osdElementGpsFlightDistance(osdElementParms_t *element)
     }
 }
 
+#if ENABLE_OSD_SKY_RINGS
+static uint8_t osdGetAlwaysOnHomeArrowAndDistance(int *outDistanceM)
+{
+    int distM = 0;
+    int relHeadingDeg = 0;
+    bool haveBearing = false;
+
+    if (STATE(GPS_FIX_HOME)) {
+        distM = GPS_distanceToHome;
+        int direction = GPS_directionToHome;
+#ifdef USE_GPS_LAP_TIMER
+        if (gpsLapTimerData.timerRunning) {
+            distM = lrintf(gpsLapTimerData.distToPointCM * 0.01f);
+            direction = lrintf(gpsLapTimerData.dirToPoint * 0.1f);
+        }
+#endif
+        relHeadingDeg = DECIDEGREES_TO_DEGREES(direction - attitude.values.yaw);
+        haveBearing = (distM > 0);
+    }
+
+    const skyRingRuntime_t *rt = osdSkyRingsGetRuntime();
+    if (rt && rt->homeOriginLocked) {
+        const float dx = -rt->estX;
+        const float dz = -rt->estZ;
+        const int srDistM = (int)lrintf(sqrtf(dx * dx + dz * dz));
+        if (!STATE(GPS_FIX_HOME) || (distM == 0 && srDistM > 0)) {
+            distM = srDistM;
+        }
+        if (!haveBearing && srDistM >= 1) {
+            const float bearingDeg = atan2f(dx, dz) * (180.0f / 3.14159265f);
+            relHeadingDeg = (int)lrintf(bearingDeg) - DECIDEGREES_TO_DEGREES(attitude.values.yaw);
+            haveBearing = true;
+        }
+    }
+
+    if (outDistanceM) {
+        *outDistanceM = distM;
+    }
+
+    if (haveBearing) {
+        return osdGetDirectionSymbolFromHeading(relHeadingDeg);
+    }
+    return SYM_ARROW_NORTH;
+}
+#endif
+
 static void osdElementGpsHomeDirection(osdElementParms_t *element)
 {
+#if ENABLE_OSD_SKY_RINGS
+    if (element->elemPosX == 14 && element->elemPosY == 12) {
+        element->drawElement = false;
+        element->buff[0] = 0;
+        return;
+    }
+    element->buff[0] = osdGetAlwaysOnHomeArrowAndDistance(NULL);
+    element->buff[1] = 0;
+#else
     if (STATE(GPS_FIX) && STATE(GPS_FIX_HOME)) {
         if (GPS_distanceToHome > 0) {
             int direction = GPS_directionToHome;
@@ -1282,10 +1340,17 @@ static void osdElementGpsHomeDirection(osdElementParms_t *element)
     }
 
     element->buff[1] = 0;
+#endif
 }
 
 static void osdElementGpsHomeDistance(osdElementParms_t *element)
 {
+#if ENABLE_OSD_SKY_RINGS
+    int distM = 0;
+    const uint8_t dirArrow = osdGetAlwaysOnHomeArrowAndDistance(&distM);
+    element->buff[0] = SYM_HOMEFLAG;
+    osdFormatDistanceString(&element->buff[1], distM, (char)dirArrow);
+#else
     if (STATE(GPS_FIX) && STATE(GPS_FIX_HOME)) {
         int distance = GPS_distanceToHome;
 #ifdef USE_GPS_LAP_TIMER
@@ -1301,6 +1366,7 @@ static void osdElementGpsHomeDistance(osdElementParms_t *element)
         element->buff[1] = SYM_HYPHEN;
         element->buff[2] = '\0';
     }
+#endif
 }
 
 static void osdElementGpsCoordinate(osdElementParms_t *element)

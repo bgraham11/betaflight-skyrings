@@ -832,6 +832,11 @@ static void imuCalculateEstimatedAttitude(timeUs_t currentTimeUs)
     if (sensors(SENSOR_GPS)
         && STATE(GPS_FIX) && gpsSol.numSat > GPS_MIN_SAT_COUNT) {
         static bool gpsHeadingInitialized = false;  // TODO - this really should relate to whether or not the imu is oriented
+#if ENABLE_OSD_SKY_RINGS
+        if (!ARMING_FLAG(ARMED)) {
+            gpsHeadingInitialized = false;
+        }
+#endif
 
         if (gpsHeadingInitialized) {
             // IMU yaw gain to be applied in imuMahonyAHRSupdate is modified by likely association between heading of the aircraft and GPS ground course

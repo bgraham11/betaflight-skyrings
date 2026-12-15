@@ -344,6 +344,10 @@ void initActiveBoxIds(void)
 #endif
 
     BME(BOXPARALYZE);
+#if ENABLE_OSD_SKY_RINGS
+    BME(BOXUSER1);
+    BME(BOXUSER2);
+#endif
 
 #ifdef USE_PINIOBOX
     // Turn BOXUSERx only if pinioBox facility monitors them, as the facility is the only BOXUSERx observer.

@@ -1,0 +1,46 @@
+{
+  "betaflight_base": "2026.12.2",
+  "extra_flags": "-DUSE_GPS -DUSE_GPS_RESCUE -DUSE_OSD_HD -DENABLE_OSD_SKY_RINGS=1",
+  "targets": [
+    {
+      "config": "SPEEDYBEEF405V3",
+      "mcu": "STM32F405",
+      "notes": "SpeedyBee F405 V3 (onboard BLE + DJI O3/O4 53x20 HD OSD)"
+    },
+    {
+      "config": "SPEEDYBEEF405V4",
+      "mcu": "STM32F405",
+      "notes": "SpeedyBee F405 V4 (onboard BLE + HD OSD)"
+    },
+    {
+      "config": "SPEEDYBEEF405MINI",
+      "mcu": "STM32F405",
+      "notes": "SpeedyBee F405 Mini 20x20 (onboard BLE + HD OSD)"
+    },
+    {
+      "config": "SPEEDYBEEF7V3",
+      "mcu": "STM32F722",
+      "notes": "SpeedyBee F7 V3 (onboard BLE + HD OSD)"
+    },
+    {
+      "config": "GEPRCF722_BT_HD",
+      "mcu": "STM32F722",
+      "notes": "GEPRC F722-BT-HD (onboard BLE + HD OSD)"
+    },
+    {
+      "config": "IFLIGHT_BLITZ_F722",
+      "mcu": "STM32F722",
+      "notes": "iFlight BLITZ F722 (HD OSD)"
+    },
+    {
+      "config": "MATEKH743",
+      "mcu": "STM32H743",
+      "notes": "Matek H743 (Long-Range / 7-inch HD OSD)"
+    },
+    {
+      "config": "KAKUTEH7",
+      "mcu": "STM32H743",
+      "notes": "Holybro Kakute H7 (HD OSD)"
+    }
+  ]
+}

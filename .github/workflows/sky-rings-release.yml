@@ -1,0 +1,226 @@
+name: Sky Rings Firmware CI & Release
+
+on:
+  push:
+    branches:
+      - sky-rings
+      - 'sky-rings-*'
+    tags:
+      - 'sky-rings-*'
+  pull_request:
+    branches:
+      - sky-rings
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub Release tag to publish (e.g. sky-rings-v2.2.0). Leave empty for build-only artifacts.'
+        required: false
+        default: ''
+      targets:
+        description: 'Optional space-separated FC config override (defaults to all targets in sky_rings_targets.json)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  checks-and-matrix:
+    name: Checks, SDK Cache & Target Matrix
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.load-targets.outputs.targets }}
+      extra_flags: ${{ steps.load-targets.outputs.extra_flags }}
+      bf_base: ${{ steps.load-targets.outputs.bf_base }}
+      tools_cache_key: ${{ steps.cache-key.outputs.key }}
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v5
+
+      - name: Run Betaflight sanity checks
+        run: make checks
+
+      - name: Compute ARM SDK cache key
+        id: cache-key
+        run: |
+          . /etc/os-release
+          echo "key=${{ runner.os }}-${ID}-${VERSION_ID}-arm-sdk-${{ hashFiles('mk/tools.mk') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache ARM GNU Toolchain
+        uses: actions/cache@v5
+        id: cache-tools
+        with:
+          path: tools
+          key: ${{ steps.cache-key.outputs.key }}
+
+      - name: Install ARM GNU Toolchain (on cache miss)
+        if: steps.cache-tools.outputs.cache-hit != 'true'
+        run: make arm_sdk_install
+
+      - name: Load FC target matrix
+        id: load-targets
+        run: |
+          if [ -n "${{ github.event.inputs.targets }}" ]; then
+            TARGETS_JSON=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1].split()))' "${{ github.event.inputs.targets }}")
+          else
+            TARGETS_JSON=$(python3 -c 'import json; d=json.load(open("sky_rings_targets.json")); print(json.dumps([t["config"] for t in d["targets"]]))')
+          fi
+          EXTRA_FLAGS=$(python3 -c 'import json; print(json.load(open("sky_rings_targets.json"))["extra_flags"])')
+          BF_BASE=$(python3 -c 'import json; print(json.load(open("sky_rings_targets.json"))["betaflight_base"])')
+          echo "targets=$TARGETS_JSON" >> "$GITHUB_OUTPUT"
+          echo "extra_flags=$EXTRA_FLAGS" >> "$GITHUB_OUTPUT"
+          echo "bf_base=$BF_BASE" >> "$GITHUB_OUTPUT"
+
+  build-targets:
+    name: Build ${{ matrix.target }}
+    needs: checks-and-matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.checks-and-matrix.outputs.targets) }}
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v5
+
+      - name: Restore ARM GNU Toolchain cache
+        uses: actions/cache/restore@v5
+        id: cache-tools
+        with:
+          path: tools
+          key: ${{ needs.checks-and-matrix.outputs.tools_cache_key }}
+
+      - name: Install ARM SDK (fallback)
+        if: steps.cache-tools.outputs.cache-hit != 'true'
+        run: make arm_sdk_install
+
+      - name: Hydrate configs & submodules
+        run: |
+          git submodule update --init -- src/config
+          make configs
+          git submodule update --init lib/modules/dronecan/libcanard lib/modules/mavlink
+
+      - name: Compile ${{ matrix.target }} with Sky Rings enabled
+        run: |
+          make -j$(nproc) "${{ matrix.target }}" EXTRA_FLAGS="${{ needs.checks-and-matrix.outputs.extra_flags }}"
+
+      - name: Verify Sky Rings symbols & package .hex / .bin
+        run: |
+          mkdir -p dist
+          ARM_BIN=$(dirname "$(find tools -name arm-none-eabi-nm -type f | head -n 1)")
+          ELF=$(find obj/main -name "betaflight_*_${{ matrix.target }}.elf" | head -n 1)
+          HEX=$(find obj -maxdepth 1 -name "betaflight_*_${{ matrix.target }}.hex" | head -n 1)
+          test -n "$ELF"
+          test -n "$HEX"
+          echo "Verifying Sky Rings symbols in $ELF..."
+          "$ARM_BIN/arm-none-eabi-nm" "$ELF" | grep -q "skyMspHandleCommand"
+          "$ARM_BIN/arm-none-eabi-nm" "$ELF" | grep -q "s_activeTrace"
+          BASE_NAME="$(basename "$HEX" .hex)_SKY_RINGS"
+          cp "$HEX" "dist/${BASE_NAME}.hex"
+          "$ARM_BIN/arm-none-eabi-objcopy" -I ihex -O binary "dist/${BASE_NAME}.hex" "dist/${BASE_NAME}.bin"
+          ls -lh dist/
+
+      - name: Upload built target artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky-rings-${{ matrix.target }}
+          path: dist/*
+
+  verify-opt-out:
+    name: Verify Opt-Out (ENABLE_OSD_SKY_RINGS=0)
+    needs: checks-and-matrix
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v5
+
+      - name: Restore ARM GNU Toolchain cache
+        uses: actions/cache/restore@v5
+        id: cache-tools
+        with:
+          path: tools
+          key: ${{ needs.checks-and-matrix.outputs.tools_cache_key }}
+
+      - name: Install ARM SDK (fallback)
+        if: steps.cache-tools.outputs.cache-hit != 'true'
+        run: make arm_sdk_install
+
+      - name: Hydrate configs & submodules
+        run: |
+          git submodule update --init -- src/config
+          make configs
+          git submodule update --init lib/modules/dronecan/libcanard lib/modules/mavlink
+
+      - name: Build SPEEDYBEEF405V3 with Sky Rings disabled
+        run: |
+          make -j$(nproc) SPEEDYBEEF405V3 EXTRA_FLAGS="-DENABLE_OSD_SKY_RINGS=0"
+
+  package-release:
+    name: Package Checksums & Publish Release
+    needs: [checks-and-matrix, build-targets, verify-opt-out]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v5
+
+      - name: Download all target artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          pattern: sky-rings-*
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt & release_manifest.json
+        run: |
+          cd release_assets
+          sha256sum *.hex *.bin | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          python3 - <<'PY'
+          import hashlib, json, pathlib, datetime
+          files = []
+          for p in sorted(pathlib.Path(".").glob("*.hex")) + sorted(pathlib.Path(".").glob("*.bin")):
+              h = hashlib.sha256(p.read_bytes()).hexdigest()
+              files.append({
+                  "filename": p.name,
+                  "kind": p.suffix.lstrip("."),
+                  "size_bytes": p.stat().st_size,
+                  "sha256": h,
+              })
+          manifest = {
+              "betaflight_base": "${{ needs.checks-and-matrix.outputs.bf_base }}",
+              "git_sha": "${{ github.sha }}",
+              "built_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "files": files,
+          }
+          pathlib.Path("release_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+
+      - name: Upload bundled release archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky-rings-all-targets
+          path: release_assets/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/sky-rings-') || github.event.inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.release_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          cat > release_notes.md <<EOF
+          Auditable Betaflight ${{ needs.checks-and-matrix.outputs.bf_base }} firmware with the Sky Rings 3D AR OSD engine enabled.
+
+          - Verify binary integrity against \`SHA256SUMS.txt\`.
+          - Compare online against upstream Betaflight: https://github.com/bgraham11/betaflight-skyrings/compare/${{ needs.checks-and-matrix.outputs.bf_base }}...$TAG
+          - Audit every upstream change locally outside \`src/main/osd/sky_rings/\`:
+            \`\`\`bash
+            git diff ${{ needs.checks-and-matrix.outputs.bf_base }}..$TAG -- ':!src/main/osd/sky_rings' ':!.github/workflows/sky-rings*' ':!SKY_RINGS.md' ':!sky_rings_targets.json'
+            \`\`\`
+          EOF
+          gh release create "$TAG" release_assets/* \
+            --title "Betaflight ${{ needs.checks-and-matrix.outputs.bf_base }} — Sky Rings ($TAG)" \
+            --notes-file release_notes.md \
+            || gh release upload "$TAG" release_assets/* --clobber

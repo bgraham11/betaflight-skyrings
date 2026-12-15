@@ -32,6 +32,7 @@ jobs:
       targets: ${{ steps.load-targets.outputs.targets }}
       extra_flags: ${{ steps.load-targets.outputs.extra_flags }}
       bf_base: ${{ steps.load-targets.outputs.bf_base }}
+      bf_patch: ${{ steps.load-targets.outputs.bf_patch }}
       tools_cache_key: ${{ steps.cache-key.outputs.key }}
     steps:
       - name: Checkout fork
@@ -67,9 +68,11 @@ jobs:
           fi
           EXTRA_FLAGS=$(python3 -c 'import json; print(json.load(open("sky_rings_targets.json"))["extra_flags"])')
           BF_BASE=$(python3 -c 'import json; print(json.load(open("sky_rings_targets.json"))["betaflight_base"])')
+          BF_PATCH=$(python3 -c 'import json; parts=json.load(open("sky_rings_targets.json"))["betaflight_base"].split("."); print(parts[2] if len(parts)>2 else "0")')
           echo "targets=$TARGETS_JSON" >> "$GITHUB_OUTPUT"
           echo "extra_flags=$EXTRA_FLAGS" >> "$GITHUB_OUTPUT"
           echo "bf_base=$BF_BASE" >> "$GITHUB_OUTPUT"
+          echo "bf_patch=$BF_PATCH" >> "$GITHUB_OUTPUT"
 
   build-targets:
     name: Build ${{ matrix.target }}
@@ -102,7 +105,7 @@ jobs:
 
       - name: Compile ${{ matrix.target }} with Sky Rings enabled
         run: |
-          make -j$(nproc) "${{ matrix.target }}" EXTRA_FLAGS="${{ needs.checks-and-matrix.outputs.extra_flags }}"
+          make -j$(nproc) "${{ matrix.target }}" FC_VERSION_PATCH_LEVEL="${{ needs.checks-and-matrix.outputs.bf_patch }}" EXTRA_FLAGS="${{ needs.checks-and-matrix.outputs.extra_flags }}"
 
       - name: Verify Sky Rings symbols & package .hex / .bin
         run: |
